@@ -17,7 +17,7 @@ Panel {
     readonly property var temps: status.temps || {}
     readonly property string mode: status.mode || "auto"
     readonly property bool boosted: mode === "max"
-    readonly property int refreshIntervalSec: Math.max(1, parseInt(setting("refreshIntervalSec", 3), 10) || 3)
+    readonly property int refreshIntervalSec: Math.max(1, parseInt(setting("refreshIntervalSec", 10), 10) || 10)
     readonly property int boostMinutes: Math.max(1, parseInt(setting("boostMinutes", 5), 10) || 5)
     readonly property string fanctlPath: "/usr/local/bin/fanctl"
 
