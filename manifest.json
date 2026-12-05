@@ -19,7 +19,7 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "refreshIntervalSec": 3,
+      "refreshIntervalSec": 10,
       "boostMinutes": 5
     },
     "schema": [
@@ -30,7 +30,7 @@
         "min": 1,
         "max": 30,
         "step": 1,
-        "defaultValue": 3
+        "defaultValue": 10
       },
       {
         "key": "boostMinutes",
