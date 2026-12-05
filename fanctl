@@ -54,6 +54,20 @@ pwm_count() {
 
 has_asusctl() { command -v asusctl >/dev/null 2>&1; }
 has_platform_profile() { [ -r /sys/firmware/acpi/platform_profile ]; }
+# The active profile in asusctl's own words (Quiet · Balanced · Performance), from the
+# kernel's platform_profile; asusctl only when the kernel does not publish one.
+asus_profile_name() {
+  local pp
+  if has_platform_profile; then
+    pp=$(head -1 /sys/firmware/acpi/platform_profile 2>/dev/null)
+    case $pp in
+      quiet|low-power) echo Quiet; return ;;
+      balanced) echo Balanced; return ;;
+      performance) echo Performance; return ;;
+    esac
+  fi
+  has_asusctl && asusctl profile get 2>/dev/null | sed -n 's/^Active profile: *//p' | head -1
+}
 
 print_fans() {
   local d n i rpm pwm en maxrpm
@@ -277,8 +291,11 @@ cmd_status() {
   print_fans
   print_temps
   print_rapl
-  if has_asusctl; then
-    printf 'PROFILE=%s\n' "$(asusctl profile get 2>/dev/null | sed -n 's/^Active profile: *//p' | head -1)"
+  # The profile is read from the kernel, not by spawning asusctl on every bar poll:
+  # `asusctl profile get` aborts now and then (SIGABRT, asusctl 6.5.0 — 2026-11-04 and
+  # 2026-11-10), and the kernel already publishes the same answer. asusctl is kept for SET.
+  if has_platform_profile || has_asusctl; then
+    printf 'PROFILE=%s\n' "$(asus_profile_name)"
   fi
   if has_platform_profile; then
     printf 'PLATFORM=%s\n' "$(head -1 /sys/firmware/acpi/platform_profile 2>/dev/null)"
@@ -303,8 +320,11 @@ cmd_boost() {
   if [ "$(current_mode)" != max ]; then
     save_hwmon_state
     save_platform_profile
-    if has_asusctl && [ ! -s "$SAVED_FILE.asus" ]; then
-      asusctl profile get 2>/dev/null | sed -n 's/^Active profile: *//p' | head -1 > "$SAVED_FILE.asus"
+    # Always take a fresh snapshot when a boost begins. The old guard kept the first
+    # profile ever saved (a Quiet from 2026-11-09) and restored it after every boost,
+    # leaving an AC-powered machine in Quiet (2026-11-10).
+    if has_asusctl; then
+      asus_profile_name > "$SAVED_FILE.asus"
     fi
   fi
 
@@ -338,6 +358,8 @@ cmd_auto() {
   restore_asus && restored="$restored asus"
   restore_platform_profile && restored="$restored platform-profile"
   write_mode auto 0
+  # The snapshot is spent once restored; a stale one must never outlive its boost.
+  rm -f "$SAVED_FILE.asus" "$SAVED_FILE.pp" 2>/dev/null || true
   if [ -z "$restored" ]; then
     printf 'nothing was boosted\n'
   else
